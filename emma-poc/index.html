@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Avatar POC</title>
+<style>
+body{margin:0;font-family:system-ui,Tahoma,sans-serif;background:#101826;color:#eee;display:flex;flex-direction:column;align-items:center;min-height:100vh}
+#stage{margin-top:16px}
+#log{width:min(92vw,560px);flex:1;overflow:auto;max-height:240px;background:#1a2438;border-radius:12px;padding:10px;font-size:16px;line-height:1.6}
+.u{color:#9fd3ff}.a{color:#ffe08a}
+#row{display:flex;gap:8px;width:min(92vw,560px);margin:10px 0}
+input{flex:1;padding:12px;border-radius:10px;border:0;font-size:16px}
+button{padding:12px 16px;border:0;border-radius:10px;background:#3b82f6;color:#fff;font-size:16px}
+#mic.on{background:#ef4444}
+small{opacity:.6;margin-bottom:10px}
+</style></head><body>
+<svg id="stage" width="240" height="260" viewBox="0 0 240 260">
+ <ellipse cx="120" cy="250" rx="90" ry="40" fill="#2b3a5c"/>
+ <rect x="100" y="190" width="40" height="40" fill="#d9a77c"/>
+ <ellipse cx="120" cy="115" rx="75" ry="90" fill="#e8b98d"/>
+ <path d="M45 105 Q50 25 120 22 Q190 25 195 105 Q175 55 120 55 Q65 55 45 105Z" fill="#2a1b12"/>
+ <g id="eyes"><ellipse cx="90" cy="108" rx="9" ry="11" fill="#fff"/><ellipse cx="150" cy="108" rx="9" ry="11" fill="#fff"/>
+ <circle cx="90" cy="110" r="5" fill="#222"/><circle cx="150" cy="110" r="5" fill="#222"/></g>
+ <path d="M75 92 Q90 84 105 92M135 92 Q150 84 165 92" stroke="#2a1b12" stroke-width="5" fill="none"/>
+ <path d="M120 112 L112 145 Q120 150 128 145" stroke="#b98a62" stroke-width="3" fill="none"/>
+ <ellipse id="mouth" cx="120" cy="170" rx="22" ry="3" fill="#7a2a2a"/>
+</svg>
+<small id="status">جاهز</small>
+<div id="log"></div>
+<div id="row"><input id="t" placeholder="اكتب بالمصري..." autocomplete="off"><button id="mic">🎤</button><button id="go">ابعت</button></div>
+<script>
+const $=id=>document.getElementById(id);
+const hist=[{role:"system",content:"انت إيمّا، مساعدة ذكية بتتكلمي بالعامية المصرية الطبيعية بس، جمل قصيرة (جملتين بالكتير)، ودودة ومحترفة. لو بتعملي مقابلة شغل اسألي سؤال واحد في المرة."}];
+const mouth=$("mouth");let speaking=false,t0=0;
+function anim(){if(speaking){const o=(Math.sin((performance.now()-t0)/70)+1)/2*(0.5+0.5*Math.random());mouth.setAttribute("ry",3+o*20);mouth.setAttribute("rx",22-o*6)}else{mouth.setAttribute("ry",3);mouth.setAttribute("rx",22)}requestAnimationFrame(anim)}anim();
+function add(c,t){const d=document.createElement("div");d.className=c;d.textContent=(c=="u"?"أنت: ":"إيمّا: ")+t;$("log").appendChild(d);$("log").scrollTop=1e9}
+function speak(txt){return new Promise(res=>{if(!window.speechSynthesis){res();return}
+ const u=new SpeechSynthesisUtterance(txt);const vs=speechSynthesis.getVoices();
+ const v=vs.find(v=>/ar[-_]EG/i.test(v.lang))||vs.find(v=>/^ar/i.test(v.lang));if(v){u.voice=v;u.lang=v.lang}else u.lang="ar-EG";
+ u.onstart=()=>{speaking=true;t0=performance.now()};u.onend=u.onerror=()=>{speaking=false;res()};
+ speechSynthesis.speak(u);setTimeout(()=>{if(!speechSynthesis.speaking&&!speaking)res()},1500)})}
+async function send(txt){if(!txt.trim())return;add("u",txt);$("t").value="";hist.push({role:"user",content:txt});$("status").textContent="بتفكر...";
+ try{const r=await fetch("https://text.pollinations.ai/openai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"openai",messages:hist})});
+ const j=await r.json();if(!j.choices)throw new Error(JSON.stringify(j).slice(0,200));let a=j.choices[0].message.content.trim();{const k=a.slice(0,15),i=a.indexOf(k,15);if(i>0)a=a.slice(0,i).trim()}hist.push({role:"assistant",content:a});add("a",a);$("status").textContent="بتتكلم";await speak(a)}
+ catch(e){add("a","حصلت مشكلة في الاتصال: "+e.message)}$("status").textContent="جاهز"}
+$("go").onclick=()=>send($("t").value);$("t").onkeydown=e=>{if(e.key=="Enter")send($("t").value)};
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(!SR){$("mic").style.display="none"}else{const rec=new SR();rec.lang="ar-EG";rec.interimResults=false;
+ rec.onresult=e=>send(e.results[0][0].transcript);rec.onend=()=>$("mic").classList.remove("on");
+ $("mic").onclick=()=>{speechSynthesis.cancel();rec.start();$("mic").classList.add("on");$("status").textContent="بسمعك..."}}
+</script></body></html>
